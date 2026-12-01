@@ -70,7 +70,7 @@
     inset: 0;
     pointer-events: none;
     z-index: 10;
-    padding: 12px 14px;
+    padding: max(12px, env(safe-area-inset-top)) 12px 12px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -81,7 +81,7 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: 8px;
-    padding-right: 84px; /* Reserve space for SFX button */
+    padding-right: 92px; /* Reserve space for SFX & PAUSE buttons */
   }
 
   .hud-box {
@@ -223,6 +223,56 @@
 
   #pause-btn:active {
     transform: scale(0.94);
+  }
+
+  /* Mobile HUD & Performance Overrides */
+  @media (max-width: 640px) {
+    .hud-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      padding-right: 90px;
+    }
+    .hud-box {
+      padding: 5px 9px;
+      backdrop-filter: none;
+    }
+    .hud-center-info {
+      grid-column: 1 / -1;
+      max-width: none;
+      width: calc(100% + 90px);
+    }
+    #kicker-badge {
+      display: block;
+      width: 100%;
+      padding: 5px 10px;
+    }
+    #kicker-meta {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #tactical-banner {
+      top: 30%;
+    }
+    .scanlines {
+      opacity: 0.45;
+    }
+  }
+
+  .toggle-pill {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(0, 243, 255, 0.35);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 11px;
+    color: #e2e8f0;
+    cursor: pointer;
+    margin-bottom: 16px;
   }
 
   /* Tactical / Commentary Alert Banner */
@@ -584,6 +634,11 @@
   <div id="title-screen" class="overlay-screen">
     <div class="title-logo">CYBER FK STOPPER</div>
     <div class="title-sub">NEON GOALKEEPER SIMULATION</div>
+
+    <div class="toggle-pill" id="touch-offset-toggle">
+      <span>📱 スマホ指オフセット(+56px上):</span>
+      <strong id="touch-offset-state" style="color:var(--neon-cyan);">ON</strong>
+    </div>
 
     <div class="btn-group">
       <button class="cyber-btn" id="start-btn" type="button">▶ KICK OFF (START)</button>
@@ -1188,6 +1243,9 @@
   let isSavingCurrentReplay = false;
   let currentReplayRecorder = null;
   let isPaused = false;
+  let touchOffsetEnabled = true;
+  let lastInputWasTouch = false;
+  const isMobilePerf = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (window.innerWidth <= 768);
   let lastShotOutcome = null;
 
   // ==========================================
@@ -1227,12 +1285,13 @@
     return { sx, sy, scale, visible: true };
   }
 
-  function screenToGoalPlane(sx, sy) {
+  function screenToGoalPlane(sx, sy, isTouch = false) {
     const depth = glove.z - CAM_Z;
     const scale = FOCAL_LEN / depth;
     const screenCenterY = height * 0.63;
+    const adjustedSy = (isTouch && touchOffsetEnabled) ? (sy - 56) : sy;
     let gx = (sx - width * 0.5) / scale;
-    let gy = CAM_Y - (sy - screenCenterY) / scale;
+    let gy = CAM_Y - (adjustedSy - screenCenterY) / scale;
 
     const maxX = GOAL_W * 0.5 + 0.65;
     const maxY = GOAL_H + 0.55;
@@ -1247,14 +1306,15 @@
   const bottomPrompt = document.getElementById('bottom-prompt');
   const replaySaveBtn = document.getElementById('replay-save-btn');
 
-  function handlePointerMove(clientX, clientY) {
+  function handlePointerMove(clientX, clientY, isTouch = false) {
     if (isPaused || gameState === 'TITLE' || gameState === 'GAMEOVER') return;
-    const pos = screenToGoalPlane(clientX, clientY);
+    lastInputWasTouch = isTouch;
+    const pos = screenToGoalPlane(clientX, clientY, isTouch);
     glove.targetX = pos.x;
     glove.targetY = pos.y;
   }
 
-  function handlePointerDown(clientX, clientY) {
+  function handlePointerDown(clientX, clientY, isTouch = false) {
     sfx.init();
     if (isPaused) return;
     if (gameState === 'INTRO') {
@@ -1271,28 +1331,38 @@
       gameoverScreen.classList.remove('hidden');
       return;
     }
-    handlePointerMove(clientX, clientY);
+    handlePointerMove(clientX, clientY, isTouch);
   }
 
   canvas.addEventListener('mousemove', (e) => {
-    handlePointerMove(e.clientX, e.clientY);
+    handlePointerMove(e.clientX, e.clientY, false);
   });
 
   canvas.addEventListener('mousedown', (e) => {
-    handlePointerDown(e.clientX, e.clientY);
+    handlePointerDown(e.clientX, e.clientY, false);
   });
 
   canvas.addEventListener('touchstart', (e) => {
     if (e.touches.length > 0) {
-      handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+      handlePointerDown(e.touches[0].clientX, e.touches[0].clientY, true);
     }
   }, { passive: true });
 
   canvas.addEventListener('touchmove', (e) => {
     if (e.touches.length > 0) {
-      handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+      e.preventDefault();
+      handlePointerMove(e.touches[0].clientX, e.touches[0].clientY, true);
     }
-  }, { passive: true });
+  }, { passive: false });
+
+  document.getElementById('touch-offset-toggle').addEventListener('click', () => {
+    touchOffsetEnabled = !touchOffsetEnabled;
+    const st = document.getElementById('touch-offset-state');
+    st.textContent = touchOffsetEnabled ? 'ON' : 'OFF';
+    st.style.color = touchOffsetEnabled ? 'var(--neon-cyan)' : '#94a3b8';
+    sfx.init();
+    sfx.playPassTap();
+  });
 
   // ==========================================
   // 6. UI & CUSTOMIZATION SETUP
@@ -2463,7 +2533,7 @@
       return;
     }
 
-    const lerpSpeed = 24;
+    const lerpSpeed = lastInputWasTouch ? 48 : 30;
     glove.x += (glove.targetX - glove.x) * Math.min(1, lerpSpeed * dt);
     glove.y += (glove.targetY - glove.y) * Math.min(1, lerpSpeed * dt);
 
@@ -2836,7 +2906,7 @@
     // Jersey Torso
     ctx.fillStyle = isSecondary ? '#1e293b' : kicker.kitPrimary;
     ctx.shadowColor = isSecondary ? '#00f3ff' : kicker.kitTrim;
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = isMobilePerf ? 0 : 10;
     ctx.beginPath();
     ctx.roundRect(-w * 0.45, -h * 0.82, w * 0.9, h * 0.36, 4);
     ctx.fill();
@@ -3002,7 +3072,7 @@
     ctx.save();
     ctx.translate(ballP.sx, ballP.sy);
     ctx.shadowColor = ball.deflected ? '#00ff66' : '#ffe600';
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = isMobilePerf ? 0 : 14;
 
     const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
     grad.addColorStop(0, '#ffffff');
@@ -3055,7 +3125,7 @@
 
     ctx.strokeStyle = '#00f3ff';
     ctx.shadowColor = '#00f3ff';
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = isMobilePerf ? 0 : 18;
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -3111,7 +3181,7 @@
       const gh = r * 0.94;
 
       ctx.shadowColor = colors.glow;
-      ctx.shadowBlur = 16 + glove.flash * 20;
+      ctx.shadowBlur = isMobilePerf ? 0 : (16 + glove.flash * 20);
       ctx.fillStyle = colors.secondary;
       ctx.strokeStyle = colors.primary;
       ctx.lineWidth = 2.2;
@@ -3221,7 +3291,7 @@
       ctx.fillStyle = pt.color;
       ctx.globalAlpha = alpha;
       ctx.shadowColor = pt.color;
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = isMobilePerf ? 0 : 8;
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, pt.size, 0, Math.PI * 2);
       ctx.fill();
@@ -3238,7 +3308,7 @@
       ctx.globalAlpha = alpha;
       ctx.fillStyle = ft.color;
       ctx.shadowColor = ft.color;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = isMobilePerf ? 0 : 12;
       ctx.fillText(ft.text, p.sx, p.sy);
       ctx.restore();
     });
