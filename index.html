@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>CYBER FK STOPPER // 電脳守護神</title>
+<meta name="description" content="ネオン輝くサイバー空間で全11名のレジェンド魔球を止めろ！スマホ対応・指操作の本格ゴールキーパーゲーム。">
+<meta property="og:title" content="CYBER FK STOPPER // 電脳守護神">
+<meta property="og:description" content="全11名のレジェンド魔球を止めろ！スマホの指操作で遊べるサイバーパンク・フリーキックGKゲーム。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yayuyu0713-bit.github.io/cyber-fk-stopper/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="CYBER FK STOPPER // 電脳守護神">
+<meta name="twitter:description" content="全11名のレジェンド魔球を止めろ！スマホの指操作で遊べるサイバーパンク・フリーキックGKゲーム。">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+JP:wght@500;700;900&display=swap');
 
@@ -1516,7 +1524,7 @@
 
   document.getElementById('share-btn').addEventListener('click', () => {
     const rankTitle = getRankTitle(score, savesCount);
-    const text = `【CYBER FK STOPPER】\nスコア: ${score.toLocaleString()} pts\n称号: 「${rankTitle}」\nセーブ数: ${savesCount}本 / 最高球速: ${maxSpeedStopped}km/h\nレジェンドたちの魔球を止めろ！ #CyberFKStopper`;
+    const text = `【CYBER FK STOPPER】\nスコア: ${score.toLocaleString()} pts\n称号: 「${rankTitle}」\nセーブ数: ${savesCount}本 / 最高球速: ${maxSpeedStopped}km/h\nレジェンドたちの魔球を止めろ！ #CyberFKStopper\nhttps://yayuyu0713-bit.github.io/cyber-fk-stopper/`;
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   });
