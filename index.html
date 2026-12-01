@@ -47,6 +47,7 @@
     position: relative;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
     display: flex;
     justify-content: center;
@@ -239,16 +240,23 @@
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 6px;
-      padding-right: 90px;
+      padding-right: 92px;
+    }
+    .hud-top > .hud-box:first-child {
+      order: 1;
+    }
+    .hud-top > .hud-box:last-child {
+      order: 2;
     }
     .hud-box {
       padding: 5px 9px;
       backdrop-filter: none;
     }
     .hud-center-info {
+      order: 3;
       grid-column: 1 / -1;
       max-width: none;
-      width: calc(100% + 90px);
+      width: calc(100% + 92px);
     }
     #kicker-badge {
       display: block;
@@ -261,7 +269,14 @@
       text-overflow: ellipsis;
     }
     #tactical-banner {
-      top: 30%;
+      top: 33%;
+    }
+    #bottom-prompt {
+      font-size: 11px;
+      padding: 7px 14px;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .scanlines {
       opacity: 0.45;
@@ -331,7 +346,7 @@
   /* Skip / Replay Indicator */
   #bottom-prompt {
     position: absolute;
-    bottom: 20px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
     z-index: 15;
@@ -633,7 +648,7 @@
   </div>
 
   <!-- Save Current Replay Button (Shown during REPLAY) -->
-  <button id="replay-save-btn" type="button" class="cyber-btn" style="display:none; position:absolute; bottom:58px; left:50%; transform:translateX(-50%); z-index:30; padding:10px 18px; font-size:12px; border-color:var(--neon-yellow); color:var(--neon-yellow); white-space:nowrap;">📹 このリプレイを保存</button>
+  <button id="replay-save-btn" type="button" class="cyber-btn" style="display:none; position:absolute; bottom:calc(58px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:30; padding:10px 18px; font-size:12px; border-color:var(--neon-yellow); color:var(--neon-yellow); white-space:nowrap;">📹 このリプレイを保存</button>
 
   <!-- Bottom Prompt (Skip Intro / Replay) -->
   <div id="bottom-prompt">⏪ SLOW-MO REPLAY (タップ/クリックでスキップ)</div>
@@ -644,7 +659,7 @@
     <div class="title-sub">NEON GOALKEEPER SIMULATION</div>
 
     <div class="toggle-pill" id="touch-offset-toggle">
-      <span>📱 スマホ指オフセット(+56px上):</span>
+      <span>📱 スマホ専用・ゴール下操作パッド:</span>
       <strong id="touch-offset-state" style="color:var(--neon-cyan);">ON</strong>
     </div>
 
@@ -1251,9 +1266,9 @@
   let isSavingCurrentReplay = false;
   let currentReplayRecorder = null;
   let isPaused = false;
-  let touchOffsetEnabled = true;
   let lastInputWasTouch = false;
   const isMobilePerf = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (window.innerWidth <= 768);
+  let touchOffsetEnabled = isMobilePerf;
   let lastShotOutcome = null;
 
   // ==========================================
@@ -1283,26 +1298,59 @@
     });
   }
 
+  function getScreenCenterY() {
+    return (isMobilePerf && touchOffsetEnabled) ? height * 0.50 : height * 0.63;
+  }
+
   function project(x, y, z) {
     const depth = z - CAM_Z;
     if (depth <= 0.1) return { sx: width * 0.5, sy: height * 0.5, scale: 1, visible: false };
     const scale = FOCAL_LEN / depth;
-    const screenCenterY = height * 0.63;
+    const screenCenterY = getScreenCenterY();
     const sx = width * 0.5 + x * scale;
     const sy = screenCenterY - (y - CAM_Y) * scale;
     return { sx, sy, scale, visible: true };
   }
 
+  function getMobileTouchPadRect() {
+    const halfW = GOAL_W * 0.5;
+    const bl = project(-halfW, 0, 0);
+    const br = project(halfW, 0, 0);
+    const tl = project(-halfW, GOAL_H, 0);
+    const padW = Math.max(160, br.sx - bl.sx);
+    const goalH = Math.max(70, bl.sy - tl.sy);
+    const gap = Math.max(14, height * 0.025);
+    const padTop = bl.sy + gap;
+    const maxAvailH = Math.max(64, height - padTop - 24);
+    const padH = Math.min(goalH, maxAvailH);
+    return {
+      x: bl.sx,
+      y: padTop,
+      w: padW,
+      h: padH
+    };
+  }
+
   function screenToGoalPlane(sx, sy, isTouch = false) {
+    const maxX = GOAL_W * 0.5 + 0.65;
+    const maxY = GOAL_H + 0.55;
+
+    if (isTouch && touchOffsetEnabled && isMobilePerf) {
+      const pad = getMobileTouchPadRect();
+      const nx = Math.max(-0.12, Math.min(1.12, (sx - pad.x) / pad.w));
+      const ny = Math.max(-0.12, Math.min(1.12, 1 - (sy - pad.y) / pad.h));
+      const gx = Math.max(-maxX, Math.min(maxX, (nx - 0.5) * GOAL_W));
+      const gy = Math.max(0.15, Math.min(maxY, ny * GOAL_H));
+      return { x: gx, y: gy };
+    }
+
     const depth = glove.z - CAM_Z;
     const scale = FOCAL_LEN / depth;
-    const screenCenterY = height * 0.63;
+    const screenCenterY = getScreenCenterY();
     const adjustedSy = (isTouch && touchOffsetEnabled) ? (sy - 56) : sy;
     let gx = (sx - width * 0.5) / scale;
     let gy = CAM_Y - (adjustedSy - screenCenterY) / scale;
 
-    const maxX = GOAL_W * 0.5 + 0.65;
-    const maxY = GOAL_H + 0.55;
     gx = Math.max(-maxX, Math.min(maxX, gx));
     gy = Math.max(0.15, Math.min(maxY, gy));
     return { x: gx, y: gy };
@@ -1363,11 +1411,18 @@
     }
   }, { passive: false });
 
+  function syncTouchOffsetUI() {
+    const st = document.getElementById('touch-offset-state');
+    if (st) {
+      st.textContent = touchOffsetEnabled ? 'ON' : 'OFF';
+      st.style.color = touchOffsetEnabled ? 'var(--neon-cyan)' : '#94a3b8';
+    }
+  }
+  syncTouchOffsetUI();
+
   document.getElementById('touch-offset-toggle').addEventListener('click', () => {
     touchOffsetEnabled = !touchOffsetEnabled;
-    const st = document.getElementById('touch-offset-state');
-    st.textContent = touchOffsetEnabled ? 'ON' : 'OFF';
-    st.style.color = touchOffsetEnabled ? 'var(--neon-cyan)' : '#94a3b8';
+    syncTouchOffsetUI();
     sfx.init();
     sfx.playPassTap();
   });
@@ -1710,15 +1765,54 @@
     sfx.playSave(true);
   });
 
+  function getSupportedVideoFormat() {
+    if (typeof MediaRecorder === 'undefined') return null;
+    const candidates = [
+      { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+      { mime: 'video/mp4', ext: 'mp4' },
+      { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+      { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+      { mime: 'video/webm', ext: 'webm' }
+    ];
+    for (const c of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c.mime)) {
+          return c;
+        }
+      } catch (e) {}
+    }
+    return { mime: '', ext: 'webm' };
+  }
+
+  function downloadRecordedBlob(chunks, mimeType, filename) {
+    if (!chunks || chunks.length === 0) return false;
+    const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+    if (blob.size === 0) return false;
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    return true;
+  }
+
   document.getElementById('save-video-btn').addEventListener('click', () => {
-    if (bestSaveFrames.length < 4 || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
-      const btn = document.getElementById('save-video-btn');
+    const btn = document.getElementById('save-video-btn');
+    if (bestSaveFrames.length < 4) {
+      btn.textContent = '⚠ セーブ記録なし';
+      setTimeout(() => { btn.textContent = '📹 動画を保存'; }, 1600);
+      return;
+    }
+    const fmt = getSupportedVideoFormat();
+    if (!canvas.captureStream || !fmt) {
       btn.textContent = '⚠ 録画非対応環境';
       setTimeout(() => { btn.textContent = '📹 動画を保存'; }, 1600);
       return;
     }
 
-    const btn = document.getElementById('save-video-btn');
     btn.textContent = '⏺ 録画中...';
     btn.disabled = true;
 
@@ -1730,10 +1824,7 @@
 
     try {
       const stream = canvas.captureStream(30);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = fmt.mime ? new MediaRecorder(stream, { mimeType: fmt.mime }) : new MediaRecorder(stream);
       const chunks = [];
 
       recorder.ondataavailable = (e) => {
@@ -1741,22 +1832,14 @@
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'video/webm' });
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = `cyber_fk_best_save_${bestSaveSpeed}kmh.webm`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-
-        btn.textContent = '✔ 保存完了!';
+        const ok = downloadRecordedBlob(chunks, fmt.mime || recorder.mimeType, `cyber_fk_best_save_${bestSaveSpeed}kmh.${fmt.ext}`);
+        btn.textContent = ok ? '✔ 保存完了!' : '⚠ 録画失敗';
         btn.disabled = false;
         setTimeout(() => { btn.textContent = '📹 動画を保存'; }, 1800);
       };
 
-      recorder.start();
-      const durationMs = Math.min(3500, Math.max(1200, (bestSaveFrames.length / 0.52) * 16.6));
+      recorder.start(100);
+      const durationMs = Math.min(3800, Math.max(1200, (bestSaveFrames.length / 0.52) * 16.6));
       setTimeout(() => {
         if (recorder.state !== 'inactive') recorder.stop();
         if (gameState === 'BEST_REPLAY') {
@@ -1766,8 +1849,9 @@
         }
       }, durationMs);
     } catch (err) {
-      btn.textContent = '📹 動画を保存';
+      btn.textContent = '⚠ 録画非対応';
       btn.disabled = false;
+      setTimeout(() => { btn.textContent = '📹 動画を保存'; }, 1600);
       gameState = 'GAMEOVER';
       bottomPrompt.style.display = 'none';
       gameoverScreen.classList.remove('hidden');
@@ -1777,7 +1861,8 @@
   replaySaveBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (gameState !== 'REPLAY' || isSavingCurrentReplay || replayFrames.length < 4) return;
-    if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+    const fmt = getSupportedVideoFormat();
+    if (!canvas.captureStream || !fmt) {
       replaySaveBtn.textContent = '⚠ 録画非対応環境';
       setTimeout(() => { replaySaveBtn.textContent = '📹 このリプレイを保存'; }, 1600);
       return;
@@ -1791,10 +1876,7 @@
 
     try {
       const stream = canvas.captureStream(30);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = fmt.mime ? new MediaRecorder(stream, { mimeType: fmt.mime }) : new MediaRecorder(stream);
       currentReplayRecorder = recorder;
       const chunks = [];
 
@@ -1803,17 +1885,10 @@
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'video/webm' });
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
         const outcomeTag = lastShotOutcome && lastShotOutcome.type.includes('GOAL')
           ? 'goal'
           : (lastShotOutcome && (lastShotOutcome.type.includes('SAVE') || lastShotOutcome.type.includes('CATCH')) ? 'save' : 'shot');
-        a.download = `cyber_fk_${outcomeTag}_${ball.speedKmh || 0}kmh.webm`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        downloadRecordedBlob(chunks, fmt.mime || recorder.mimeType, `cyber_fk_${outcomeTag}_${ball.speedKmh || 0}kmh.${fmt.ext}`);
 
         isSavingCurrentReplay = false;
         currentReplayRecorder = null;
@@ -1823,7 +1898,7 @@
         finishReplayAndNext();
       };
 
-      recorder.start();
+      recorder.start(100);
     } catch (err) {
       isSavingCurrentReplay = false;
       currentReplayRecorder = null;
@@ -3107,6 +3182,54 @@
     ctx.restore();
   }
 
+  function drawMobileTouchPad() {
+    if (!isMobilePerf || !touchOffsetEnabled) return;
+    if (gameState === 'TITLE' || gameState === 'GAMEOVER') return;
+
+    const pad = getMobileTouchPadRect();
+    const colors = getActiveGloveColors();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 243, 255, 0.05)';
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.48)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(pad.x, pad.y, pad.w, pad.h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle inner crosshairs
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.x + pad.w * 0.5, pad.y + 6);
+    ctx.lineTo(pad.x + pad.w * 0.5, pad.y + pad.h - 6);
+    ctx.moveTo(pad.x + 6, pad.y + pad.h * 0.5);
+    ctx.lineTo(pad.x + pad.w - 6, pad.y + pad.h * 0.5);
+    ctx.stroke();
+
+    // Pad label
+    ctx.fillStyle = 'rgba(0, 243, 255, 0.65)';
+    ctx.font = '700 10px "Orbitron", "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('TOUCH PAD // ここをなぞって操作', pad.x + pad.w * 0.5, pad.y + 16);
+
+    // Corresponding cursor dot inside touch pad
+    const nx = Math.max(0, Math.min(1, glove.x / GOAL_W + 0.5));
+    const ny = Math.max(0, Math.min(1, glove.y / GOAL_H));
+    const cx = pad.x + nx * pad.w;
+    const cy = pad.y + (1 - ny) * pad.h;
+    ctx.fillStyle = colors.primary;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function drawHolographicGoal() {
     const halfW = GOAL_W * 0.5;
     const bl = project(-halfW, 0, 0);
@@ -3343,6 +3466,7 @@
     }
 
     drawHolographicGoal();
+    drawMobileTouchPad();
     drawCyberGloves();
     drawEffectsAndPopups();
 
